@@ -1,0 +1,58 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Rules = require('./habits.js');
+
+// 2027-01-01 is a Friday.
+const FRIDAY = '2027-01-01';
+const daily = { schedule: 'daily', start: '2026-12-01' };
+const weekly = { schedule: 'weekly', times: 2, start: '2026-12-01' };
+
+test('dates cross months and weeks start on Monday', () => {
+  assert.equal(Rules.today(new Date(2027, 0, 1, 0, 5)), FRIDAY);
+  assert.equal(Rules.addDays(FRIDAY, -1), '2026-12-31');
+  assert.equal(Rules.weekday(FRIDAY), 4);
+  assert.equal(Rules.weekday('2027-01-03'), 6);
+});
+
+test('a count is done only at its target', () => {
+  const study = { ...daily, target: 120 };
+  assert.equal(Rules.isDone(study, 110), false);
+  assert.equal(Rules.isDone(study, 120), true);
+  assert.equal(Rules.isDone(daily, 'rest'), false);
+});
+
+test('due follows the start date and schedule', () => {
+  const weekend = { schedule: 'weekdays', weekdays: [5, 6], start: '2026-12-01' };
+  assert.equal(Rules.isDue(daily, {}, FRIDAY), true);
+  assert.equal(Rules.isDue({ ...daily, start: '2027-01-02' }, {}, FRIDAY), false);
+  assert.equal(Rules.isDue(weekend, {}, FRIDAY), false);
+  assert.equal(Rules.isDue(weekend, {}, '2027-01-02'), true);
+});
+
+test('a times-a-week habit drops off once its target is met', () => {
+  const met = { '2026-12-28': 1, '2026-12-29': 1 };
+  assert.equal(Rules.isDue(weekly, { '2026-12-27': 1, '2026-12-28': 1 }, FRIDAY), true);
+  assert.equal(Rules.isDue(weekly, met, FRIDAY), false);
+  assert.equal(Rules.isDue(weekly, { '2026-12-28': 1, [FRIDAY]: 1 }, FRIDAY), true);
+});
+
+test('rest keeps a daily streak, a missed day ends it', () => {
+  const days = { '2026-12-28': 1, '2026-12-29': 1, '2026-12-30': 'rest', '2026-12-31': 1 };
+  assert.equal(Rules.streak(daily, days, FRIDAY), 3);
+  assert.equal(Rules.streak(daily, { ...days, [FRIDAY]: 1 }, FRIDAY), 4);
+  assert.equal(Rules.streak(daily, { ...days, '2026-12-30': undefined }, FRIDAY), 1);
+  assert.equal(Rules.streak(daily, days, '2027-01-02'), 0);
+});
+
+test('unscheduled days never break a streak', () => {
+  const mondays = { schedule: 'weekdays', weekdays: [0], start: '2026-12-01' };
+  assert.equal(Rules.streak(mondays, { '2026-12-21': 1, '2026-12-28': 1 }, FRIDAY), 2);
+});
+
+test('a times-a-week streak counts weeks, and this week can still be met', () => {
+  const days = { '2026-12-14': 1, '2026-12-15': 1, '2026-12-21': 1, '2026-12-27': 1 };
+  assert.equal(Rules.streak(weekly, days, FRIDAY), 2);
+  assert.equal(Rules.streak(weekly, { ...days, '2026-12-28': 1, '2026-12-29': 1 }, FRIDAY), 3);
+  assert.equal(Rules.streak(weekly, { ...days, '2026-12-27': 'rest' }, FRIDAY), 1);
+  assert.equal(Rules.streak(weekly, { ...days, '2026-12-27': undefined }, FRIDAY), 0);
+});

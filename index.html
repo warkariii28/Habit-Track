@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Habits</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='12' fill='%232f6fdb'/><path d='M6 12.5l4 4L18 8' fill='none' stroke='white' stroke-width='3'/></svg>"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 id="heading"></h1>
+        <div class="days">
+          <button type="button" id="previous" aria-label="Previous day">‹</button>
+          <button type="button" id="next" aria-label="Next day">›</button>
+        </div>
+        <p id="summary" aria-live="polite"></p>
+      </header>
+
+      <ul id="list"></ul>
+      <p id="message"></p>
+      <p id="others" hidden></p>
+
+      <footer>
+        <button type="button" class="primary" id="add">Add habit</button>
+        <button type="button" class="link" id="backup">Save backup</button>
+        <button type="button" class="link" id="restore">Restore</button>
+        <input type="file" id="file" accept=".json,application/json" hidden />
+      </footer>
+      <p class="quiet" id="backup-note"></p>
+    </main>
+
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <form id="form">
+        <h2 id="dialog-title"></h2>
+
+        <label class="field">
+          Name
+          <input name="name" required maxlength="60" pattern=".*\S.*" autocomplete="off" />
+        </label>
+
+        <fieldset>
+          <legend>Icon</legend>
+          <div class="choices" id="icons"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Colour</legend>
+          <div class="choices" id="colors"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>How you track it</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="kind" value="check" /><span>Done or not</span></label>
+            <label class="choice"><input type="radio" name="kind" value="count" /><span>Count towards a target</span></label>
+          </div>
+          <div class="pair" data-when="kind=count">
+            <label class="field">
+              Daily target
+              <input type="number" name="target" required min="1" max="100000" />
+            </label>
+            <label class="field">
+              Unit
+              <input name="unit" maxlength="20" autocomplete="off" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>How often</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="schedule" value="daily" /><span>Every day</span></label>
+            <label class="choice"><input type="radio" name="schedule" value="weekdays" /><span>Chosen days</span></label>
+            <label class="choice"><input type="radio" name="schedule" value="weekly" /><span>Times a week</span></label>
+          </div>
+          <div class="choices" id="weekdays" data-when="schedule=weekdays"></div>
+          <div class="pair" data-when="schedule=weekly">
+            <label class="field">
+              How many times
+              <input type="number" name="times" required min="1" max="7" />
+            </label>
+          </div>
+        </fieldset>
+
+        <label class="field short">
+          Start date
+          <input type="date" name="start" required />
+        </label>
+
+        <div class="actions">
+          <button class="primary">Save</button>
+          <button type="button" class="link" id="cancel">Cancel</button>
+          <button type="button" class="link danger" id="delete">Delete habit</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="row">
+      <li>
+        <button type="button" class="bar">
+          <span class="fill"></span>
+          <span class="icon" aria-hidden="true"></span>
+          <span class="text"><span class="name"></span><span class="detail"></span></span>
+          <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7-8" /></svg>
+        </button>
+        <button type="button" class="small minus">−</button>
+        <button type="button" class="small plus">+</button>
+        <button type="button" class="small edit">Edit</button>
+      </li>
+    </template>
+
+    <script src="habits.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
