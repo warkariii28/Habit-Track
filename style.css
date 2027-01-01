@@ -114,10 +114,6 @@ li {
   font-size: 1.375rem;
 }
 
-.edit {
-  padding: 0 0.75rem;
-}
-
 .bar {
   position: relative;
   display: flex;
@@ -132,7 +128,9 @@ li {
   border-radius: 0.5rem;
   background: var(--surface);
   text-align: left;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
   touch-action: manipulation;
 }
 
@@ -206,7 +204,7 @@ li {
   font-size: 0.9375rem;
 }
 
-#others {
+#edit {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -361,21 +359,6 @@ legend {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-}
-
-@media (max-width: 30rem) {
-  li {
-    flex-wrap: wrap;
-  }
-
-  .bar {
-    flex-basis: 100%;
-  }
-
-  .small {
-    flex: 1;
-    min-height: 2.75rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

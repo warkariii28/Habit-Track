@@ -56,14 +56,13 @@ function render() {
   const done = asked.filter((h) => Rules.isDone(h, dayOf(h.id))).length;
   $('summary').textContent = !due.length ? '' : asked.length ? `${done} of ${asked.length} done` : 'Resting';
   $('message').textContent = due.length
-    ? 'Click to mark done. Press and hold, or right-click, for a rest day.'
+    ? 'Tap to mark done. Press and hold for a rest day.'
     : state.habits.length
       ? 'Nothing is due on this day.'
       : 'Add your first habit and it will show up here on the days it’s due.';
-  // Habits that aren't due still need a way to be edited.
-  const others = state.habits.filter((h) => !due.includes(h));
-  $('others').hidden = !others.length;
-  $('others').replaceChildren('Not due:', ...others.map((habit) => {
+  // Every habit, because one that isn't due still needs a way to be edited.
+  $('edit').hidden = !state.habits.length;
+  $('edit').replaceChildren('Edit:', ...state.habits.map((habit) => {
     const button = Object.assign(document.createElement('button'), {
       type: 'button', className: 'link', textContent: habit.name, ariaLabel: `Edit ${habit.name}`,
     });
@@ -74,7 +73,7 @@ function render() {
     ? ''
     : state.backedUp
       ? `Last backup: ${state.backedUp}`
-      : 'Saved in this browser only. Save a backup now and then.';
+      : 'Saved on this device only. Save a backup now and then.';
 }
 
 const dayOf = (id) => state.days[id]?.[viewing];
@@ -114,12 +113,11 @@ function rowFor(id) {
     if (event.button === 0) timer = setTimeout(longPress, LONG_PRESS_MS);
   });
   for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
-    bar.addEventListener(type, () => {
-      stop();
-      // The click of a long press arrives right after this and must be ignored.
-      setTimeout(() => (longPressed = false));
-    });
+    bar.addEventListener(type, stop);
   }
+  // A long press is followed by a click, which on touch can come late. It is
+  // ignored until the next press or key.
+  bar.addEventListener('keydown', () => (longPressed = false));
   bar.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     if (timer !== undefined) longPress();
@@ -132,7 +130,6 @@ function rowFor(id) {
   });
   row.querySelector('.minus').addEventListener('click', () => change(-1));
   row.querySelector('.plus').addEventListener('click', () => change(1));
-  row.querySelector('.edit').addEventListener('click', () => openForm(habitById(id)));
   rows.set(id, row);
   return row;
 }
@@ -168,7 +165,6 @@ function updateRow(habit) {
   find('.minus').disabled = value === 0;
   find('.minus').ariaLabel = `Less ${habit.name}`;
   find('.plus').ariaLabel = `More ${habit.name}`;
-  find('.edit').ariaLabel = `Edit ${habit.name}`;
 }
 
 // ---- Add and edit ----
@@ -316,5 +312,8 @@ window.addEventListener('storage', (event) => {
     render();
   }
 });
+
+// Asks the browser not to clear the habits when it runs short of space.
+navigator.storage?.persist?.();
 
 render();
