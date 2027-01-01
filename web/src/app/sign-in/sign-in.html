@@ -1,0 +1,39 @@
+<h1>{{ creating() ? 'Create your account' : 'Sign in' }}</h1>
+
+<form class="form" ngNativeValidate [formGroup]="form" (ngSubmit)="submit()">
+  @if (creating()) {
+    <label class="field">
+      Your name
+      <input formControlName="displayName" autocomplete="name" required maxlength="100" />
+    </label>
+  }
+  <label class="field">
+    Email
+    <input type="email" formControlName="email" autocomplete="username" required />
+  </label>
+  <label class="field">
+    Password
+    <input
+      type="password"
+      formControlName="password"
+      [attr.autocomplete]="creating() ? 'new-password' : 'current-password'"
+      [attr.aria-describedby]="creating() ? 'password-hint' : null"
+      required
+    />
+  </label>
+  @if (creating()) {
+    <p class="field-hint" id="password-hint">At least 10 characters.</p>
+  }
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <button class="button" [disabled]="busy()">
+    {{ creating() ? 'Create account' : 'Sign in' }}
+  </button>
+</form>
+
+<button type="button" class="link" (click)="switchMode()">
+  {{ creating() ? 'I already have an account' : 'First time here? Create your account' }}
+</button>

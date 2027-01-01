@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="HabitTrack.Api.Tests/HabitTrack.Api.Tests.csproj" />
   <Project Path="HabitTrack.Api/HabitTrack.Api.csproj" />
 </Solution>

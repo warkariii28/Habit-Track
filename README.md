@@ -23,13 +23,29 @@ cd web && npm ci && npm start
 - Swagger: http://localhost:5049/swagger
 - Health, including the database: http://localhost:5049/api/health
 
+On first open, choose "Create your account". The app allows one account, and
+registration closes once it exists. In development the API applies database
+migrations when it starts; on an empty database it logs one failed query for
+`__EFMigrationsHistory` first, which is normal.
+
 The service worker is off under `npm start`; it only runs in production builds.
 
 ## Check it
 
 ```sh
-dotnet build api
+dotnet test api
 cd web && npm test -- --watch=false && npm run build
+```
+
+The API tests need the PostgreSQL container running. Each test makes its own
+temporary database and deletes it. Set `TEST_POSTGRES` to a connection string to
+use another server.
+
+## Change the database
+
+```sh
+cd api && dotnet tool restore
+dotnet ef migrations add <Name> --project HabitTrack.Api -o Data/Migrations
 ```
 
 ## Configuration

@@ -1,0 +1,43 @@
+<header>
+  <h1>{{ heading() }}</h1>
+  @if (rows().length) {
+    <p class="summary" aria-live="polite">{{ summary() }}</p>
+  }
+</header>
+
+@if (error()) {
+  <div class="error" role="alert">
+    <p>{{ error() }}</p>
+    <button type="button" class="link" (click)="load()">Refresh</button>
+  </div>
+}
+
+@if (habits(); as all) {
+  @if (rows().length) {
+    <ul>
+      @for (row of rows(); track row.habit.id) {
+        <li>
+          <app-habit-bar
+            [habit]="row.habit"
+            [checkIn]="row.checkIn"
+            [weekCount]="row.weekCount"
+            (valueChange)="setValue(row.habit, $event)"
+            (restToggle)="toggleRest(row.habit)"
+          />
+        </li>
+      }
+    </ul>
+    <p class="hint">Tap to mark done. Press and hold, or right-click, for a rest day.</p>
+  } @else if (all.length) {
+    <p>Nothing is due today.</p>
+  } @else {
+    <p>Add your first habit and it will show up here on the days it’s due.</p>
+  }
+} @else if (!error()) {
+  <p>Loading your habits…</p>
+}
+
+<nav>
+  <a class="button" routerLink="/habits/new">Add habit</a>
+  <button type="button" class="link" (click)="signOut()">Sign out</button>
+</nav>
