@@ -2,121 +2,183 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Habits</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='12' fill='%232f6fdb'/><path d='M6 12.5l4 4L18 8' fill='none' stroke='white' stroke-width='3'/></svg>"
-    />
-    <meta name="theme-color" content="#e6ecf3" />
+    <meta name="theme-color" content="#0b1f3f" />
     <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="icon-192.png" />
     <link rel="apple-touch-icon" href="icon-192.png" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="vendor/bootstrap.min.css" />
+    <link rel="stylesheet" href="vendor/bootstrap-icons.min.css" />
+    <!-- Raise ?v= with every change, so a phone never mixes old and new files. -->
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1 id="heading"></h1>
-        <div class="days">
-          <button type="button" id="previous" aria-label="Previous day">‹</button>
-          <button type="button" id="next" aria-label="Next day">›</button>
+    <div id="today-view">
+      <header class="hero">
+        <div class="page">
+          <div class="d-flex align-items-center justify-content-between gap-3">
+            <div>
+              <h1 id="heading"></h1>
+              <p id="date" class="mb-2"></p>
+              <p id="summary" class="mb-0" aria-live="polite"></p>
+            </div>
+            <div class="ring" aria-hidden="true">
+              <svg viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="43" />
+                <circle id="ring" cx="50" cy="50" r="43" pathLength="100" />
+              </svg>
+              <span id="ring-text"></span>
+            </div>
+          </div>
+          <div class="week">
+            <button type="button" id="previous" aria-label="Previous week">
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <div id="week"></div>
+            <button type="button" id="next" aria-label="Next week">
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
-        <p id="summary" aria-live="polite"></p>
       </header>
 
-      <ul id="list"></ul>
-      <p id="message"></p>
-      <p id="edit" hidden></p>
-
-      <footer>
-        <button type="button" class="primary" id="add">Add habit</button>
-        <button type="button" class="link" id="backup">Save backup</button>
-        <button type="button" class="link" id="restore">Restore</button>
-        <input type="file" id="file" accept=".json,application/json" hidden />
-      </footer>
-      <p class="quiet" id="backup-note"></p>
-    </main>
-
-    <dialog id="dialog" aria-labelledby="dialog-title">
-      <form id="form">
-        <h2 id="dialog-title"></h2>
-
-        <label class="field">
-          Name
-          <input name="name" required maxlength="60" pattern=".*\S.*" autocomplete="off" />
-        </label>
-
-        <fieldset>
-          <legend>Icon</legend>
-          <div class="choices" id="icons"></div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Colour</legend>
-          <div class="choices" id="colors"></div>
-        </fieldset>
-
-        <fieldset>
-          <legend>How you track it</legend>
-          <div class="choices">
-            <label class="choice"><input type="radio" name="kind" value="check" /><span>Done or not</span></label>
-            <label class="choice"><input type="radio" name="kind" value="count" /><span>Count towards a target</span></label>
-          </div>
-          <div class="pair" data-when="kind=count">
-            <label class="field">
-              Daily target
-              <input type="number" name="target" required min="1" max="100000" />
-            </label>
-            <label class="field">
-              Unit
-              <input name="unit" maxlength="20" autocomplete="off" />
-            </label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>How often</legend>
-          <div class="choices">
-            <label class="choice"><input type="radio" name="schedule" value="daily" /><span>Every day</span></label>
-            <label class="choice"><input type="radio" name="schedule" value="weekdays" /><span>Chosen days</span></label>
-            <label class="choice"><input type="radio" name="schedule" value="weekly" /><span>Times a week</span></label>
-          </div>
-          <div class="choices" id="weekdays" data-when="schedule=weekdays"></div>
-          <div class="pair" data-when="schedule=weekly">
-            <label class="field">
-              How many times
-              <input type="number" name="times" required min="1" max="7" />
-            </label>
-          </div>
-        </fieldset>
-
-        <label class="field short">
-          Start date
-          <input type="date" name="start" required />
-        </label>
-
-        <div class="actions">
-          <button class="primary">Save</button>
-          <button type="button" class="link" id="cancel">Cancel</button>
-          <button type="button" class="link danger" id="delete">Delete habit</button>
+      <main class="page">
+        <div id="reminder" class="notice" hidden>
+          <span id="reminder-text"></span>
+          <button type="button" class="btn btn-primary btn-sm" data-action="backup">Save backup</button>
         </div>
-      </form>
-    </dialog>
+        <ul id="list" class="list-unstyled"></ul>
+        <p id="hint" class="text-center small">Tap to mark done. Press and hold for a rest day.</p>
+        <div id="empty" class="empty" hidden>
+          <i class="bi bi-calendar-check" aria-hidden="true"></i>
+          <p id="empty-text"></p>
+          <button type="button" id="first" class="btn btn-primary" data-action="add">Add your first habit</button>
+        </div>
+      </main>
+    </div>
+
+    <div id="habits-view" hidden>
+      <header class="hero">
+        <div class="page">
+          <h1>Your habits</h1>
+          <p id="count" class="mb-0"></p>
+        </div>
+      </header>
+      <main class="page">
+        <div id="all" class="list-group"></div>
+        <section class="panel">
+          <h2><i class="bi bi-shield-check" aria-hidden="true"></i> Keep your habits safe</h2>
+          <p>They’re saved only in this browser, on this device.</p>
+          <ul>
+            <li>Deleting just your browsing history in Chrome keeps them.</li>
+            <li>Deleting “Cookies and site data” erases them.</li>
+            <li>A backup file brings them back, here or on another device.</li>
+          </ul>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary flex-fill" data-action="backup">
+              <i class="bi bi-download" aria-hidden="true"></i> Save backup
+            </button>
+            <button type="button" id="restore" class="btn btn-outline-primary flex-fill">
+              <i class="bi bi-upload" aria-hidden="true"></i> Restore
+            </button>
+          </div>
+          <p id="backup-note" class="small mt-2 mb-0"></p>
+          <input type="file" id="file" accept=".json,application/json" hidden />
+        </section>
+      </main>
+    </div>
+
+    <nav class="tabs" aria-label="Main">
+      <div class="page">
+        <button type="button" data-view="today">
+          <i class="bi bi-calendar-check" aria-hidden="true"></i>Today
+        </button>
+        <button type="button" class="add" data-action="add" aria-label="Add habit">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-view="habits">
+          <i class="bi bi-list-check" aria-hidden="true"></i>Habits
+        </button>
+      </div>
+    </nav>
+
+    <div class="modal fade" id="dialog" tabindex="-1" aria-labelledby="dialog-title">
+      <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="form">
+          <div class="modal-header">
+            <h2 class="modal-title" id="dialog-title"></h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control form-control-lg" id="name" name="name" required maxlength="60" pattern=".*\S.*" autocomplete="off" />
+
+            <fieldset>
+              <legend>Icon</legend>
+              <div class="icons" id="icons"></div>
+            </fieldset>
+
+            <fieldset>
+              <legend>How you track it</legend>
+              <div class="choices" id="kinds"></div>
+              <div class="row g-2 mt-1" data-when="kind=count">
+                <div class="col">
+                  <label class="form-label" for="target">Daily target</label>
+                  <input class="form-control" type="number" id="target" name="target" required min="1" max="100000" />
+                </div>
+                <div class="col">
+                  <label class="form-label" for="unit">Unit</label>
+                  <input class="form-control" id="unit" name="unit" maxlength="20" autocomplete="off" />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>How often</legend>
+              <div class="choices" id="schedules"></div>
+              <div class="choices mt-2" id="weekdays" data-when="schedule=weekdays"></div>
+              <div class="mt-2" data-when="schedule=weekly">
+                <label class="form-label" for="times">How many times</label>
+                <input class="form-control" type="number" id="times" name="times" required min="1" max="7" />
+              </div>
+            </fieldset>
+
+            <label class="form-label" for="start">Start date</label>
+            <input class="form-control" type="date" id="start" name="start" required />
+
+            <button type="button" class="btn btn-link delete" id="delete">Delete habit</button>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-primary btn-lg w-100">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="toast-container">
+      <div class="toast" id="toast" role="status" data-bs-delay="3500"><div class="toast-body"></div></div>
+    </div>
 
     <template id="row">
-      <li>
+      <li class="habit">
+        <span class="fill"></span>
         <button type="button" class="bar">
-          <span class="fill"></span>
-          <span class="icon" aria-hidden="true"></span>
+          <i class="badge-icon" aria-hidden="true"></i>
           <span class="text"><span class="name"></span><span class="detail"></span></span>
-          <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7-8" /></svg>
+          <span class="streak"><i class="bi bi-fire" aria-hidden="true"></i><span class="number"></span></span>
+          <span class="tick"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
         </button>
-        <button type="button" class="small minus">−</button>
-        <button type="button" class="small plus">+</button>
+        <div class="steps">
+          <button type="button" class="minus"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
+          <span class="amount"></span>
+          <button type="button" class="plus"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+        </div>
       </li>
     </template>
 
-    <script src="habits.js"></script>
-    <script src="app.js"></script>
+    <script src="vendor/bootstrap.bundle.min.js"></script>
+    <script src="habits.js?v=3"></script>
+    <script src="app.js?v=3"></script>
   </body>
 </html>

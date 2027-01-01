@@ -1,18 +1,25 @@
 const STORAGE_KEY = 'habit-tracker';
 const LONG_PRESS_MS = 500;
+const BACKUP_EVERY_DAYS = 7;
+// Names from Bootstrap Icons.
 const ICONS = {
-  '📚': 'Books', '🏋️': 'Weights', '🏃': 'Running', '🧘': 'Meditation',
-  '💧': 'Water', '🥗': 'Food', '😴': 'Sleep', '💻': 'Computer',
-  '✍️': 'Writing', '🎸': 'Music', '🧹': 'Cleaning', '⭐': 'Star',
+  book: 'Books', 'lightning-charge': 'Workout', 'person-walking': 'Walking', bicycle: 'Cycling',
+  'heart-pulse': 'Health', flower1: 'Meditation', droplet: 'Water', 'egg-fried': 'Food',
+  'cup-hot': 'Hot drink', 'moon-stars': 'Sleep', laptop: 'Computer', 'code-slash': 'Coding',
+  pencil: 'Writing', 'music-note-beamed': 'Music', house: 'Home', 'piggy-bank': 'Saving',
+  people: 'People', star: 'Star',
 };
-const COLORS = {
-  '#2f6fdb': 'Blue', '#0b7285': 'Teal', '#2e7d5b': 'Green', '#b77900': 'Amber',
-  '#d9480f': 'Orange', '#c2255c': 'Pink', '#6741d9': 'Violet', '#5c677d': 'Grey',
+// Habits and backups made before the icons changed hold an emoji.
+const OLD_ICONS = {
+  '📚': 'book', '🏋️': 'lightning-charge', '🏃': 'person-walking', '🧘': 'flower1',
+  '💧': 'droplet', '🥗': 'egg-fried', '😴': 'moon-stars', '💻': 'laptop',
+  '✍️': 'pencil', '🎸': 'music-note-beamed', '🧹': 'house', '⭐': 'star',
 };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
+const dialog = new bootstrap.Modal($('dialog'));
 
 // ---- Storage ----
 
@@ -20,10 +27,20 @@ const form = $('form');
 let state = load();
 let today = Rules.today();
 let viewing = today;
+let view = 'today';
 let editing = null;
 
 function load() {
-  return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? { habits: [], days: {}, backedUp: null };
+  return tidy(JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? { habits: [], days: {} });
+}
+
+function tidy({ habits, days, backedUp }) {
+  const icon = (name) => OLD_ICONS[name] ?? (Object.hasOwn(ICONS, name) ? name : 'star');
+  return {
+    habits: habits.map((habit) => ({ ...habit, icon: icon(habit.icon) })),
+    days,
+    backedUp: backedUp ?? null,
+  };
 }
 
 function save() {
@@ -31,18 +48,88 @@ function save() {
   render();
 }
 
-// ---- The day ----
+function toast(text) {
+  $('toast').firstElementChild.textContent = text;
+  bootstrap.Toast.getOrCreateInstance($('toast')).show();
+}
+
+// ---- Drawing ----
 
 const rows = new Map();
+const dayOf = (id) => state.days[id]?.[viewing];
+const habitById = (id) => state.habits.find((h) => h.id === id);
+
+function formatDate(date, options) {
+  return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+}
 
 function render() {
   today = Rules.today();
-  $('heading').textContent = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC',
-  }).format(new Date(`${viewing}T00:00:00Z`));
-  $('next').disabled = viewing >= today;
+  $('today-view').hidden = view !== 'today';
+  $('habits-view').hidden = view !== 'habits';
+  for (const tab of document.querySelectorAll('[data-view]')) {
+    if (tab.dataset.view === view) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  renderHero();
+  renderWeek();
+  renderList();
+  renderHabits();
+  renderBackup();
+}
 
-  const due = state.habits.filter((h) => Rules.isDue(h, state.days[h.id] ?? {}, viewing));
+function renderHero() {
+  const { due, asked, done } = Rules.progress(state.habits, state.days, viewing);
+  const left = asked.length - done.length;
+  $('heading').textContent =
+    viewing === today ? 'Today'
+    : viewing === Rules.addDays(today, -1) ? 'Yesterday'
+    : formatDate(viewing, { weekday: 'long' });
+  $('date').textContent = formatDate(viewing, { weekday: 'short', day: 'numeric', month: 'long' });
+  $('summary').textContent =
+    !state.habits.length ? 'No habits yet'
+    : !due.length ? 'Nothing due'
+    : !asked.length ? 'Resting'
+    : !left ? 'All done'
+    : viewing === today ? `${left} to go`
+    : `${done.length} of ${asked.length} done`;
+  $('ring').style.strokeDasharray = `${asked.length ? (100 * done.length) / asked.length : 0} 100`;
+  // A zero-length dash would still draw its round cap.
+  $('ring').style.opacity = done.length ? 1 : 0;
+  $('ring-text').textContent = asked.length ? `${done.length}/${asked.length}` : '–';
+}
+
+function renderWeek() {
+  const monday = Rules.addDays(viewing, -Rules.weekday(viewing));
+  $('next').disabled = Rules.addDays(monday, 7) > today;
+  const days = WEEKDAYS.map((label, i) => {
+    const date = Rules.addDays(monday, i);
+    const { asked, done } = Rules.progress(state.habits, state.days, date);
+    const complete = asked.length > 0 && done.length === asked.length;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.disabled = date > today;
+    button.className = complete ? 'complete' : done.length ? 'some' : '';
+    button.ariaLabel =
+      formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' }) +
+      (date > today ? '' : `, ${done.length} of ${asked.length} done`);
+    if (date === viewing) button.setAttribute('aria-current', 'date');
+    const number = document.createElement('span');
+    number.textContent = Number(date.slice(8));
+    button.append(label[0], number);
+    button.addEventListener('click', () => show(date));
+    return button;
+  });
+  // Redrawing drops focus, so give it back to the same place.
+  const focused = [...$('week').children].indexOf(document.activeElement);
+  $('week').replaceChildren(...days);
+  if (focused >= 0) days[focused].focus();
+}
+
+function renderList() {
+  const { due } = Rules.progress(state.habits, state.days, viewing);
   const list = $('list');
   const wanted = due.map((habit) => rowFor(habit.id));
   // Leave the rows in place when they haven't changed, so focus isn't lost.
@@ -50,34 +137,58 @@ function render() {
     list.replaceChildren(...wanted);
   }
   due.forEach(updateRow);
-
-  // Rest days aren't asked for, so they don't count towards the total.
-  const asked = due.filter((h) => dayOf(h.id) !== 'rest');
-  const done = asked.filter((h) => Rules.isDone(h, dayOf(h.id))).length;
-  $('summary').textContent = !due.length ? '' : asked.length ? `${done} of ${asked.length} done` : 'Resting';
-  $('message').textContent = due.length
-    ? 'Tap to mark done. Press and hold for a rest day.'
-    : state.habits.length
-      ? 'Nothing is due on this day.'
-      : 'Add your first habit and it will show up here on the days it’s due.';
-  // Every habit, because one that isn't due still needs a way to be edited.
-  $('edit').hidden = !state.habits.length;
-  $('edit').replaceChildren('Edit:', ...state.habits.map((habit) => {
-    const button = Object.assign(document.createElement('button'), {
-      type: 'button', className: 'link', textContent: habit.name, ariaLabel: `Edit ${habit.name}`,
-    });
-    button.addEventListener('click', () => openForm(habit));
-    return button;
-  }));
-  $('backup-note').textContent = !state.habits.length
-    ? ''
-    : state.backedUp
-      ? `Last backup: ${state.backedUp}`
-      : 'Saved on this device only. Save a backup now and then.';
+  $('hint').hidden = !due.length;
+  $('empty').hidden = due.length > 0;
+  $('first').hidden = state.habits.length > 0;
+  $('empty-text').textContent = state.habits.length
+    ? 'Nothing is due on this day.'
+    : 'Pick one small thing to do every day. It will show up here.';
 }
 
-const dayOf = (id) => state.days[id]?.[viewing];
-const habitById = (id) => state.habits.find((h) => h.id === id);
+function scheduleText(habit) {
+  if (habit.schedule === 'weekly') return habit.times === 1 ? 'Once a week' : `${habit.times} times a week`;
+  if (habit.schedule === 'weekdays' && habit.weekdays.length < 7) {
+    return habit.weekdays.map((i) => WEEKDAYS[i]).join(', ');
+  }
+  return 'Every day';
+}
+
+function renderHabits() {
+  $('count').textContent = state.habits.length ? 'Tap one to edit it' : 'None yet';
+  $('all').replaceChildren(
+    ...state.habits.map((habit) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'list-group-item list-group-item-action';
+      item.append(
+        Object.assign(document.createElement('i'), {
+          className: `badge-icon bi bi-${habit.icon}`, ariaHidden: 'true',
+        }),
+        Object.assign(document.createElement('span'), { className: 'name', textContent: habit.name }),
+        Object.assign(document.createElement('span'), {
+          className: 'detail',
+          textContent: scheduleText(habit) + (habit.target ? `, ${habit.target} ${habit.unit}` : ''),
+        }),
+      );
+      item.addEventListener('click', () => openForm(habit));
+      return item;
+    }),
+  );
+}
+
+function renderBackup() {
+  const firstStart = state.habits.map((h) => h.start).sort()[0];
+  const since = Rules.daysBetween(state.backedUp ?? firstStart ?? today, today);
+  $('reminder').hidden = since < BACKUP_EVERY_DAYS;
+  $('reminder-text').textContent = state.backedUp
+    ? `Your last backup was ${since} days ago.`
+    : 'You haven’t saved a backup yet.';
+  $('backup-note').textContent = state.backedUp
+    ? `Last backup: ${formatDate(state.backedUp, { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : 'No backup saved yet.';
+}
+
+// ---- Marking a habit ----
 
 function setDay(id, value) {
   const days = (state.days[id] ??= {});
@@ -106,6 +217,7 @@ function rowFor(id) {
   const longPress = () => {
     stop();
     longPressed = true;
+    navigator.vibrate?.(30);
     toggleRest();
   };
   bar.addEventListener('pointerdown', (event) => {
@@ -137,31 +249,28 @@ function rowFor(id) {
 function updateRow(habit) {
   const row = rowFor(habit.id);
   const day = dayOf(habit.id);
-  const days = state.days[habit.id] ?? {};
   const value = Number(day) || 0;
   const done = Rules.isDone(habit, day);
   const resting = day === 'rest';
-  const counting = habit.target != null && !resting;
+  const streak = Rules.streak(habit, state.days[habit.id] ?? {}, today);
   const find = (selector) => row.querySelector(selector);
 
-  const detail = [];
-  if (resting) detail.push('Rest day');
-  if (counting) detail.push(`${value} of ${habit.target} ${habit.unit}`.trim());
-  if (habit.schedule === 'weekly' && !resting) {
-    detail.push(`${Rules.week(habit, days, viewing).done} of ${habit.times} this week`);
-  }
-  const streak = Rules.streak(habit, days, today);
-  if (streak) detail.push(`${streak}-${habit.schedule === 'weekly' ? 'week' : 'day'} streak`);
-
-  row.style.setProperty('--habit', habit.color);
   row.classList.toggle('done', done);
   row.classList.toggle('rest', resting);
   find('.bar').setAttribute('aria-pressed', done);
   find('.fill').style.transform = `scaleX(${Math.min(1, value / (habit.target ?? 1))})`;
-  find('.icon').textContent = habit.icon;
+  find('.badge-icon').className = `badge-icon bi bi-${resting ? 'cup-hot' : habit.icon}`;
   find('.name').textContent = habit.name;
-  find('.detail').textContent = detail.join(', ');
-  find('.minus').hidden = find('.plus').hidden = !counting;
+  find('.detail').textContent =
+    resting ? 'Rest day'
+    : habit.schedule === 'weekly'
+      ? `${Rules.week(habit, state.days[habit.id] ?? {}, viewing).done} of ${habit.times} this week`
+      : scheduleText(habit);
+  find('.streak').hidden = !streak;
+  find('.streak').title = `${streak}-${habit.schedule === 'weekly' ? 'week' : 'day'} streak`;
+  find('.number').textContent = streak;
+  find('.steps').hidden = habit.target == null || resting;
+  find('.amount').textContent = `${value} / ${habit.target} ${habit.unit ?? ''}`;
   find('.minus').disabled = value === 0;
   find('.minus').ariaLabel = `Less ${habit.name}`;
   find('.plus').ariaLabel = `More ${habit.name}`;
@@ -169,21 +278,30 @@ function updateRow(habit) {
 
 // ---- Add and edit ----
 
-function addChoice(parent, type, name, value, label, text) {
-  const choice = document.createElement('label');
-  const input = Object.assign(document.createElement('input'), { type, name, value });
-  const face = document.createElement('span');
-  choice.className = `choice ${name}`;
-  input.ariaLabel = label;
-  face.textContent = text;
-  if (name === 'color') face.style.background = value;
-  choice.append(input, face);
-  parent.append(choice);
+function addChoice(parent, type, name, value, label, icon) {
+  const id = `${name}-${value}`;
+  const input = Object.assign(document.createElement('input'), {
+    type, name, value, id, className: 'btn-check', autocomplete: 'off',
+  });
+  const face = Object.assign(document.createElement('label'), {
+    htmlFor: id, className: 'btn btn-outline-primary',
+  });
+  if (icon) {
+    input.ariaLabel = label;
+    face.append(Object.assign(document.createElement('i'), { className: `bi bi-${icon}`, ariaHidden: 'true' }));
+  } else {
+    face.textContent = label;
+  }
+  $(parent).append(input, face);
 }
 
-Object.entries(ICONS).forEach(([icon, label]) => addChoice($('icons'), 'radio', 'icon', icon, label, icon));
-Object.entries(COLORS).forEach(([color, label]) => addChoice($('colors'), 'radio', 'color', color, label, ''));
-WEEKDAYS.forEach((label, i) => addChoice($('weekdays'), 'checkbox', 'weekdays', i, label, label));
+Object.entries(ICONS).forEach(([icon, label]) => addChoice('icons', 'radio', 'icon', icon, label, icon));
+addChoice('kinds', 'radio', 'kind', 'check', 'Done or not');
+addChoice('kinds', 'radio', 'kind', 'count', 'Count to a target');
+addChoice('schedules', 'radio', 'schedule', 'daily', 'Every day');
+addChoice('schedules', 'radio', 'schedule', 'weekdays', 'Chosen days');
+addChoice('schedules', 'radio', 'schedule', 'weekly', 'Times a week');
+WEEKDAYS.forEach((label, i) => addChoice('weekdays', 'checkbox', 'weekdays', i, label));
 
 /** Hides the parts the chosen options don't use; disabled fields aren't validated. */
 function showRelevantFields() {
@@ -204,7 +322,6 @@ function openForm(habit) {
   $('delete').hidden = !habit;
   fields.name.value = habit?.name ?? '';
   fields.icon.value = habit?.icon ?? Object.keys(ICONS)[0];
-  fields.color.value = habit?.color ?? Object.keys(COLORS)[0];
   fields.kind.value = habit?.target != null ? 'count' : 'check';
   fields.target.value = habit?.target ?? 30;
   fields.unit.value = habit?.unit ?? 'minutes';
@@ -215,7 +332,7 @@ function openForm(habit) {
   const chosen = habit?.weekdays ?? [0, 1, 2, 3, 4, 5, 6];
   fields.weekdays.forEach((box) => (box.checked = chosen.includes(Number(box.value))));
   showRelevantFields();
-  $('dialog').showModal();
+  dialog.show();
 }
 
 form.addEventListener('change', showRelevantFields);
@@ -227,7 +344,6 @@ form.addEventListener('submit', (event) => {
     id: editing?.id ?? crypto.randomUUID(),
     name: data.get('name').trim(),
     icon: data.get('icon'),
-    color: data.get('color'),
     schedule: data.get('schedule'),
     start: data.get('start'),
   };
@@ -241,73 +357,90 @@ form.addEventListener('submit', (event) => {
   state.habits = editing
     ? state.habits.map((h) => (h.id === habit.id ? habit : h))
     : [...state.habits, habit];
-  $('dialog').close();
+  dialog.hide();
   save();
+  toast(editing ? 'Habit saved' : 'Habit added');
 });
 
 $('delete').addEventListener('click', () => {
   if (!confirm(`Delete “${editing.name}” and its history?`)) return;
   state.habits = state.habits.filter((h) => h.id !== editing.id);
   delete state.days[editing.id];
-  $('dialog').close();
+  dialog.hide();
   save();
+  toast('Habit deleted');
 });
 
 // ---- Backup ----
 
-$('backup').addEventListener('click', () => {
+function backup() {
   state.backedUp = today;
   save();
   const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
   Object.assign(document.createElement('a'), { href: url, download: `habits-backup-${today}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+  toast('Backup saved to your downloads');
+}
 
 $('restore').addEventListener('click', () => $('file').click());
 
 $('file').addEventListener('change', async () => {
   const [file] = $('file').files;
-  $('file').value = '';
   if (!file) return;
-  let backup;
+  let data;
   try {
-    backup = JSON.parse(await file.text());
+    data = JSON.parse(await file.text());
   } catch {
-    backup = null;
+    data = null;
   }
+  $('file').value = '';
   const valid =
-    Array.isArray(backup?.habits) &&
-    backup.habits.every((h) => h?.id && h.name && h.start && h.schedule) &&
-    backup.days !== null && typeof backup.days === 'object';
+    Array.isArray(data?.habits) &&
+    data.habits.every((h) => h?.id && h.name && h.start && h.schedule) &&
+    data.days !== null && typeof data.days === 'object';
   if (!valid) {
-    alert('That file isn’t a habits backup. Nothing was changed.');
+    toast('That file isn’t a habits backup. Nothing was changed.');
     return;
   }
   if (state.habits.length && !confirm('Replace everything here with this backup?')) return;
-  state = { habits: backup.habits, days: backup.days, backedUp: backup.backedUp ?? null };
+  state = tidy(data);
   save();
+  toast('Backup restored');
 });
 
-// ---- Everything else on the page ----
+// ---- Getting around ----
 
-$('add').addEventListener('click', () => openForm());
-$('cancel').addEventListener('click', () => $('dialog').close());
-
-function view(date) {
-  viewing = date;
+function show(date) {
+  viewing = date > today ? today : date;
   render();
 }
-$('previous').addEventListener('click', () => view(Rules.addDays(viewing, -1)));
-$('next').addEventListener('click', () => view(Rules.addDays(viewing, 1)));
+$('previous').addEventListener('click', () => show(Rules.addDays(viewing, -7)));
+$('next').addEventListener('click', () => show(Rules.addDays(viewing, 7)));
+
+document.addEventListener('click', ({ target }) => {
+  const button = target.closest('[data-view], [data-action]');
+  if (button?.dataset.action === 'add') openForm();
+  if (button?.dataset.action === 'backup') backup();
+  if (button?.dataset.view) {
+    view = button.dataset.view;
+    // Today's tab always leads back to today.
+    viewing = Rules.today();
+    render();
+    window.scrollTo(0, 0);
+  }
+});
 
 // A page left open overnight moves on to the new day.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Rules.today() !== today) view(Rules.today());
+  if (!document.hidden && Rules.today() !== today) {
+    today = Rules.today();
+    show(today);
+  }
 });
 
 // Keep two open tabs in step.
 window.addEventListener('storage', (event) => {
-  if (event.key === STORAGE_KEY) {
+  if (event.key === STORAGE_KEY || event.key === null) {
     state = load();
     render();
   }

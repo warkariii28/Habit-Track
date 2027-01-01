@@ -15,6 +15,10 @@ const Rules = {
     return time.toISOString().slice(0, 10);
   },
 
+  daysBetween(from, to) {
+    return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+  },
+
   /** Monday = 0 up to Sunday = 6. */
   weekday(date) {
     return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -46,6 +50,17 @@ const Rules = {
     if (habit.schedule === 'weekdays') return habit.weekdays.includes(Rules.weekday(date));
     if (habit.schedule === 'weekly') return Rules.week(habit, days, date).done < habit.times;
     return true;
+  },
+
+  /**
+   * The habits due on a date, the ones asked for and the ones done. Rest days
+   * aren't asked for, so they don't count towards the total.
+   */
+  progress(habits, days, date) {
+    const day = (habit) => days[habit.id]?.[date];
+    const due = habits.filter((h) => Rules.isDue(h, days[h.id] ?? {}, date));
+    const asked = due.filter((h) => day(h) !== 'rest');
+    return { due, asked, done: asked.filter((h) => Rules.isDone(h, day(h))) };
   },
 
   /**

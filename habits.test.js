@@ -56,3 +56,14 @@ test('a times-a-week streak counts weeks, and this week can still be met', () =>
   assert.equal(Rules.streak(weekly, { ...days, '2026-12-27': 'rest' }, FRIDAY), 1);
   assert.equal(Rules.streak(weekly, { ...days, '2026-12-27': undefined }, FRIDAY), 0);
 });
+
+test('progress leaves rest days out of the total', () => {
+  const habits = ['a', 'b', 'c'].map((id) => ({ ...daily, id }));
+  const days = { a: { [FRIDAY]: 1 }, b: { [FRIDAY]: 'rest' } };
+  const { due, asked, done } = Rules.progress(habits, days, FRIDAY);
+  assert.deepEqual([due.length, asked.length, done.length], [3, 2, 1]);
+});
+
+test('days between dates', () => {
+  assert.equal(Rules.daysBetween('2026-12-25', FRIDAY), 7);
+});
