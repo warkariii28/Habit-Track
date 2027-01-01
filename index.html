@@ -10,8 +10,7 @@
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="stylesheet" href="vendor/bootstrap.min.css" />
     <link rel="stylesheet" href="vendor/bootstrap-icons.min.css" />
-    <!-- Raise ?v= with every change, so a phone never mixes old and new files. -->
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <div id="today-view">
@@ -156,6 +155,56 @@
       </div>
     </div>
 
+    <div class="modal fade" id="details" tabindex="-1" aria-labelledby="details-title">
+      <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title" id="details-title"></h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <dl class="stats">
+              <div><dt>Current streak</dt><dd id="stat-current"></dd></div>
+              <div><dt>Best streak</dt><dd id="stat-best"></dd></div>
+              <div><dt>Last 30 days</dt><dd id="stat-month"></dd></div>
+              <div><dt>Days done</dt><dd id="stat-total"></dd></div>
+            </dl>
+
+            <h3>Past year</h3>
+            <div class="heatmap-scroll" tabindex="0" role="group" aria-label="Past year, scrolls sideways">
+              <div class="heatmap" id="heatmap" role="img"></div>
+            </div>
+            <p class="legend">
+              <span><i class="done"></i>Done</span>
+              <span><i class="some"></i>Partly</span>
+              <span><i class="rest"></i>Rest</span>
+            </p>
+
+            <label class="form-label" for="note" id="note-label"></label>
+            <textarea class="form-control" id="note" rows="2" maxlength="500"></textarea>
+            <ul id="notes" class="list-unstyled"></ul>
+
+            <h3><label for="reminder-time">Daily reminder</label></h3>
+            <div class="input-group">
+              <input type="time" class="form-control" id="reminder-time" value="20:00" required />
+              <button type="button" class="btn btn-outline-primary" id="calendar">
+                <i class="bi bi-bell" aria-hidden="true"></i> Add to Google Calendar
+              </button>
+            </div>
+
+            <div class="manage">
+              <button type="button" class="btn btn-outline-primary" id="up"><i class="bi bi-arrow-up" aria-hidden="true"></i> Move up</button>
+              <button type="button" class="btn btn-outline-primary" id="down"><i class="bi bi-arrow-down" aria-hidden="true"></i> Move down</button>
+            </div>
+            <button type="button" class="btn btn-outline-primary w-100 mt-2" id="pause"></button>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-primary btn-lg w-100" id="edit">Edit habit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="toast-container">
       <div class="toast" id="toast" role="status" data-bs-delay="3500"><div class="toast-body"></div></div>
     </div>
@@ -169,16 +218,18 @@
           <span class="streak"><i class="bi bi-fire" aria-hidden="true"></i><span class="number"></span></span>
           <span class="tick"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
         </button>
+        <button type="button" class="more"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
         <div class="steps">
           <button type="button" class="minus"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
           <span class="amount"></span>
+          <button type="button" class="timer"><i class="bi" aria-hidden="true"></i></button>
           <button type="button" class="plus"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
         </div>
       </li>
     </template>
 
     <script src="vendor/bootstrap.bundle.min.js"></script>
-    <script src="habits.js?v=3"></script>
-    <script src="app.js?v=3"></script>
+    <script src="habits.js"></script>
+    <script src="app.js"></script>
   </body>
 </html>

@@ -15,35 +15,49 @@ const OLD_ICONS = {
   '💧': 'droplet', '🥗': 'egg-fried', '😴': 'moon-stars', '💻': 'laptop',
   '✍️': 'pencil', '🎸': 'music-note-beamed', '🧹': 'house', '⭐': 'star',
 };
+const MILESTONES = [7, 30, 50, 100, 200, 365, 500, 1000];
+const LONG_TIMER_MINUTES = 180;
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
 const dialog = new bootstrap.Modal($('dialog'));
+const details = new bootstrap.Modal($('details'));
 
 // ---- Storage ----
 
-/** { habits: [...], days: { habitId: { date: number | 'rest' } }, backedUp: date | null } */
+/**
+ * habits: [...]
+ * days: { habitId: { date: number | 'rest' } }
+ * notes: { habitId: { date: text } }
+ * timer: { id, start } while one is running, start in milliseconds
+ * backedUp: date of the last backup
+ */
 let state = load();
 let today = Rules.today();
 let viewing = today;
 let view = 'today';
 let editing = null;
+let openId = null;
 
 function load() {
   return tidy(JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? { habits: [], days: {} });
 }
 
-function tidy({ habits, days, backedUp }) {
+function tidy({ habits, days, notes, timer, backedUp }) {
   const icon = (name) => OLD_ICONS[name] ?? (Object.hasOwn(ICONS, name) ? name : 'star');
   return {
     habits: habits.map((habit) => ({ ...habit, icon: icon(habit.icon) })),
     days,
+    notes: notes ?? {},
+    timer: timer ?? null,
     backedUp: backedUp ?? null,
   };
 }
 
 function save() {
+  const timed = state.timer && habitById(state.timer.id);
+  if (!timed || !Rules.isTimed(timed)) state.timer = null;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   render();
 }
@@ -78,6 +92,7 @@ function render() {
   renderList();
   renderHabits();
   renderBackup();
+  if (openId) renderDetails();
 }
 
 function renderHero() {
@@ -154,7 +169,7 @@ function scheduleText(habit) {
 }
 
 function renderHabits() {
-  $('count').textContent = state.habits.length ? 'Tap one to edit it' : 'None yet';
+  $('count').textContent = state.habits.length ? 'Tap one for its history' : 'None yet';
   $('all').replaceChildren(
     ...state.habits.map((habit) => {
       const item = document.createElement('button');
@@ -167,10 +182,10 @@ function renderHabits() {
         Object.assign(document.createElement('span'), { className: 'name', textContent: habit.name }),
         Object.assign(document.createElement('span'), {
           className: 'detail',
-          textContent: scheduleText(habit) + (habit.target ? `, ${habit.target} ${habit.unit}` : ''),
+          textContent: (Rules.isPaused(habit, today) ? 'Paused, ' : '') + scheduleText(habit) + (habit.target ? `, ${habit.target} ${habit.unit}` : ''),
         }),
       );
-      item.addEventListener('click', () => openForm(habit));
+      item.addEventListener('click', () => openDetails(habit.id));
       return item;
     }),
   );
@@ -192,9 +207,16 @@ function renderBackup() {
 
 function setDay(id, value) {
   const days = (state.days[id] ??= {});
+  const before = Rules.streaks(habitById(id), days, today).current;
   if (value) days[viewing] = value;
   else delete days[viewing];
   save();
+
+  const habit = habitById(id);
+  const streak = Rules.streaks(habit, days, today).current;
+  if (streak > before && MILESTONES.includes(streak)) {
+    toast(`${habit.name}: ${streak} ${habit.schedule === 'weekly' ? 'weeks' : 'days'} in a row!`);
+  }
 }
 
 function rowFor(id) {
@@ -242,6 +264,8 @@ function rowFor(id) {
   });
   row.querySelector('.minus').addEventListener('click', () => change(-1));
   row.querySelector('.plus').addEventListener('click', () => change(1));
+  row.querySelector('.timer').addEventListener('click', () => toggleTimer(id));
+  row.querySelector('.more').addEventListener('click', () => openDetails(id));
   rows.set(id, row);
   return row;
 }
@@ -252,7 +276,8 @@ function updateRow(habit) {
   const value = Number(day) || 0;
   const done = Rules.isDone(habit, day);
   const resting = day === 'rest';
-  const streak = Rules.streak(habit, state.days[habit.id] ?? {}, today);
+  const streak = Rules.streaks(habit, state.days[habit.id] ?? {}, today).current;
+  const running = viewing === today && state.timer?.id === habit.id;
   const find = (selector) => row.querySelector(selector);
 
   row.classList.toggle('done', done);
@@ -266,15 +291,206 @@ function updateRow(habit) {
     : habit.schedule === 'weekly'
       ? `${Rules.week(habit, state.days[habit.id] ?? {}, viewing).done} of ${habit.times} this week`
       : scheduleText(habit);
+  if (state.notes[habit.id]?.[viewing]) find('.detail').textContent += ', has a note';
   find('.streak').hidden = !streak;
   find('.streak').title = `${streak}-${habit.schedule === 'weekly' ? 'week' : 'day'} streak`;
   find('.number').textContent = streak;
   find('.steps').hidden = habit.target == null || resting;
-  find('.amount').textContent = `${value} / ${habit.target} ${habit.unit ?? ''}`;
+  find('.amount').textContent = running
+    ? `${clock(Date.now() - state.timer.start)} running`
+    : `${value} / ${habit.target} ${habit.unit ?? ''}`;
+  find('.timer').hidden = !Rules.isTimed(habit) || viewing !== today;
+  find('.timer').ariaLabel = `${running ? 'Stop' : 'Start'} timer for ${habit.name}`;
+  find('.timer i').className = `bi bi-${running ? 'stop-fill' : 'play-fill'}`;
+  find('.more').ariaLabel = `History and notes for ${habit.name}`;
   find('.minus').disabled = value === 0;
   find('.minus').ariaLabel = `Less ${habit.name}`;
   find('.plus').ariaLabel = `More ${habit.name}`;
 }
+
+// ---- Timer ----
+
+// Only the start time is kept, so it goes on counting with the page closed.
+
+function clock(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const two = (n) => String(n).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  const rest = `${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+  return hours ? `${hours}:${rest}` : rest;
+}
+
+function toggleTimer(id) {
+  const wasRunning = state.timer?.id === id;
+  if (state.timer) stopTimer();
+  if (!wasRunning) state.timer = { id, start: Date.now() };
+  save();
+}
+
+function stopTimer() {
+  const { id, start } = state.timer;
+  const habit = habitById(id);
+  const minutes = Math.round((Date.now() - start) / 60_000);
+  state.timer = null;
+  if (minutes < 1) {
+    toast('Under a minute, so nothing was added');
+    return;
+  }
+  if (
+    minutes > LONG_TIMER_MINUTES &&
+    !confirm(`The ${habit.name} timer ran for ${clock(Date.now() - start)}. Add all of it? Cancel adds nothing.`)
+  ) {
+    return;
+  }
+  // The minutes belong to the day the timer was started.
+  const date = Rules.today(new Date(start));
+  const days = (state.days[id] ??= {});
+  days[date] = Math.min(100_000, (Number(days[date]) || 0) + minutes);
+  toast(`Added ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to ${habit.name}`);
+}
+
+setInterval(() => {
+  if (!state.timer || document.hidden) return;
+  const habit = habitById(state.timer.id);
+  if (rows.has(habit.id) && viewing === today) updateRow(habit);
+}, 1000);
+
+// ---- History and notes ----
+
+function openDetails(id) {
+  openId = id;
+  renderDetails();
+  $('note').value = state.notes[id]?.[viewing] ?? '';
+  details.show();
+}
+
+$('details').addEventListener('shown.bs.modal', () => {
+  const scroller = $('heatmap').parentElement;
+  scroller.scrollLeft = scroller.scrollWidth;
+});
+$('details').addEventListener('hidden.bs.modal', () => (openId = null));
+
+function renderDetails() {
+  const habit = habitById(openId);
+  if (!habit) {
+    details.hide();
+    return;
+  }
+  const days = state.days[habit.id] ?? {};
+  const { current, best } = Rules.streaks(habit, days, today);
+  const month = Rules.completion(habit, days, today);
+  const total = Object.values(days).filter((day) => Rules.isDone(habit, day)).length;
+  const unit = (n) => `${n} ${habit.schedule === 'weekly' ? 'week' : 'day'}${n === 1 ? '' : 's'}`;
+  const paused = Rules.isPaused(habit, today);
+  const index = state.habits.indexOf(habit);
+
+  $('details-title').textContent = habit.name;
+  $('stat-current').textContent = unit(current);
+  $('stat-best').textContent = unit(best);
+  $('stat-month').textContent = month === null ? '–' : `${month}%`;
+  $('stat-total').textContent = total;
+  renderHeatmap(habit, days);
+
+  $('note-label').textContent = `Note for ${formatDate(viewing, { weekday: 'short', day: 'numeric', month: 'long' })}`;
+  const others = Object.entries(state.notes[habit.id] ?? {}).filter(([date]) => date !== viewing);
+  $('notes').replaceChildren(
+    ...others.sort().reverse().map(([date, text]) => {
+      const item = document.createElement('li');
+      const when = document.createElement('strong');
+      when.textContent = formatDate(date, { day: 'numeric', month: 'short', year: 'numeric' });
+      item.append(when, ` ${text}`);
+      return item;
+    }),
+  );
+
+  $('up').disabled = index === 0;
+  $('down').disabled = index === state.habits.length - 1;
+  $('pause').textContent = paused ? 'Resume habit' : 'Pause habit, keeping its streak';
+}
+
+function renderHeatmap(habit, days) {
+  const first = Rules.addDays(today, -364 - Rules.weekday(Rules.addDays(today, -364)));
+  const cells = [];
+  let done = 0;
+  for (let i = 0, date = first; date <= today; i++, date = Rules.addDays(date, 1)) {
+    const column = Math.floor(i / 7) + 1;
+    if (date.endsWith('-01')) {
+      const month = document.createElement('span');
+      month.className = 'month';
+      month.style.gridArea = `1 / ${column} / auto / span 4`;
+      month.textContent = formatDate(date, { month: 'short' });
+      cells.push(month);
+    }
+    const cell = document.createElement('i');
+    cell.style.gridArea = `${(i % 7) + 2} / ${column}`;
+    if (Rules.isDone(habit, days[date])) {
+      cell.className = 'done';
+      done++;
+    } else if (days[date]) {
+      cell.className = days[date] === 'rest' ? 'rest' : 'some';
+    }
+    cells.push(cell);
+  }
+  $('heatmap').replaceChildren(...cells);
+  $('heatmap').ariaLabel = `Done on ${done} days in the past year`;
+}
+
+$('note').addEventListener('input', () => {
+  const notes = (state.notes[openId] ??= {});
+  const text = $('note').value.trim();
+  if (text) notes[viewing] = text;
+  else delete notes[viewing];
+  save();
+});
+
+function move(by) {
+  const from = state.habits.findIndex((h) => h.id === openId);
+  const [habit] = state.habits.splice(from, 1);
+  state.habits.splice(from + by, 0, habit);
+  save();
+}
+$('up').addEventListener('click', () => move(-1));
+$('down').addEventListener('click', () => move(1));
+
+$('pause').addEventListener('click', () => {
+  const habit = habitById(openId);
+  const paused = Rules.isPaused(habit, today);
+  if (!paused && state.timer?.id === habit.id) stopTimer();
+  habit.pauses = paused
+    ? habit.pauses.map((p) => (p.to ? p : { ...p, to: today })).filter((p) => p.from !== p.to)
+    : [...(habit.pauses ?? []), { from: today }];
+  save();
+  toast(paused ? 'Habit resumed' : 'Habit paused');
+});
+
+$('edit').addEventListener('click', () => {
+  const habit = habitById(openId);
+  // Bootstrap shows one modal at a time.
+  $('details').addEventListener('hidden.bs.modal', () => openForm(habit), { once: true });
+  details.hide();
+});
+
+// A web page can't ring while it's closed, so the calendar does the reminding.
+$('calendar').addEventListener('click', () => {
+  const time = $('reminder-time');
+  if (!time.reportValidity()) return;
+  const habit = habitById(openId);
+  const codes = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  const wanted = habit.schedule === 'weekdays' ? habit.weekdays : [0, 1, 2, 3, 4, 5, 6];
+  let date = today;
+  while (!wanted.includes(Rules.weekday(date))) date = Rules.addDays(date, 1);
+  const start = new Date(`${date}T${time.value}`);
+  const stamp = (at) => `${Rules.today(at)}T${at.toTimeString().slice(0, 8)}`.replace(/[-:]/g, '');
+  const link = new URL('https://calendar.google.com/calendar/render');
+  link.search = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: habit.name,
+    dates: `${stamp(start)}/${stamp(new Date(start.getTime() + 15 * 60_000))}`,
+    ctz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    recur: `RRULE:FREQ=WEEKLY;BYDAY=${wanted.map((i) => codes[i]).join(',')}`,
+  });
+  window.open(link, '_blank', 'noopener');
+});
 
 // ---- Add and edit ----
 
@@ -353,6 +569,7 @@ form.addEventListener('submit', (event) => {
   }
   if (habit.schedule === 'weekdays') habit.weekdays = data.getAll('weekdays').map(Number);
   if (habit.schedule === 'weekly') habit.times = Number(data.get('times'));
+  if (editing?.pauses) habit.pauses = editing.pauses;
 
   state.habits = editing
     ? state.habits.map((h) => (h.id === habit.id ? habit : h))
@@ -366,6 +583,7 @@ $('delete').addEventListener('click', () => {
   if (!confirm(`Delete “${editing.name}” and its history?`)) return;
   state.habits = state.habits.filter((h) => h.id !== editing.id);
   delete state.days[editing.id];
+  delete state.notes[editing.id];
   dialog.hide();
   save();
   toast('Habit deleted');
@@ -403,7 +621,7 @@ $('file').addEventListener('change', async () => {
     return;
   }
   if (state.habits.length && !confirm('Replace everything here with this backup?')) return;
-  state = tidy(data);
+  state = tidy({ ...data, timer: null });
   save();
   toast('Backup restored');
 });
@@ -445,6 +663,9 @@ window.addEventListener('storage', (event) => {
     render();
   }
 });
+
+// Lets the page open without a connection. Not available when opened from disk.
+if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');
 
 // Asks the browser not to clear the habits when it runs short of space.
 navigator.storage?.persist?.();

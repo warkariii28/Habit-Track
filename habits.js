@@ -47,6 +47,7 @@ const Rules = {
   isDue(habit, days, date) {
     if (habit.start > date) return false;
     if (days[date] !== undefined) return true;
+    if (Rules.isPaused(habit, date)) return false;
     if (habit.schedule === 'weekdays') return habit.weekdays.includes(Rules.weekday(date));
     if (habit.schedule === 'weekly') return Rules.week(habit, days, date).done < habit.times;
     return true;
@@ -64,26 +65,66 @@ const Rules = {
   },
 
   /**
-   * Current streak, in days, or in weeks for a times-a-week habit. Rest and
-   * unscheduled days neither add nor break. Today only counts once it's done.
+   * Current and best streak, in days, or in weeks for a times-a-week habit.
+   * Rest, unscheduled and paused days neither add nor break. Today only counts
+   * once it's done.
    */
-  streak(habit, days, today) {
-    let streak = 0;
-    if (habit.schedule === 'weekly') {
-      let end = Rules.addDays(today, 6 - Rules.weekday(today));
-      for (let current = true; end >= habit.start; end = Rules.addDays(end, -7)) {
-        const { done, rest } = Rules.week(habit, days, end);
-        if (done >= habit.times) streak++;
-        else if (!current && done + rest < habit.times) break;
-        current = false;
+  streaks(habit, days, today) {
+    let current = 0;
+    let best = 0;
+    const weekly = habit.schedule === 'weekly';
+    const thisWeek = Rules.addDays(today, -Rules.weekday(today));
+    let date = weekly ? Rules.addDays(habit.start, -Rules.weekday(habit.start)) : habit.start;
+    for (; date <= today; date = Rules.addDays(date, weekly ? 7 : 1)) {
+      let done, missed;
+      if (weekly) {
+        const end = Rules.addDays(date, 6);
+        const week = Rules.week(habit, days, end);
+        done = week.done >= habit.times;
+        missed =
+          date !== thisWeek &&
+          week.done + week.rest < habit.times &&
+          !(habit.pauses ?? []).some((p) => p.from <= end && (!p.to || p.to > date));
+      } else {
+        done = Rules.isDone(habit, days[date]);
+        missed = date !== today && days[date] !== 'rest' && Rules.isDue(habit, {}, date);
       }
-      return streak;
+      if (done) current++;
+      else if (missed) current = 0;
+      best = Math.max(best, current);
     }
-    for (let date = today; date >= habit.start; date = Rules.addDays(date, -1)) {
-      if (Rules.isDone(habit, days[date])) streak++;
-      else if (date !== today && days[date] !== 'rest' && Rules.isDue(habit, {}, date)) break;
+    return { current, best };
+  },
+
+  /**
+   * Share of the last 30 days' target that was met, 0 to 100, or null if nothing
+   * was due. Today only counts once it's done.
+   */
+  completion(habit, days, today) {
+    let active = 0;
+    let due = 0;
+    let done = 0;
+    for (let i = 29; i >= 0; i--) {
+      const date = Rules.addDays(today, -i);
+      const isDone = Rules.isDone(habit, days[date]);
+      if (isDone) done++;
+      if (date < habit.start || days[date] === 'rest' || Rules.isPaused(habit, date)) continue;
+      if (date === today && !isDone) continue;
+      active++;
+      if (isDone || Rules.isDue(habit, {}, date)) due++;
     }
-    return streak;
+    if (habit.schedule === 'weekly') due = (active * habit.times) / 7;
+    return due ? Math.min(100, Math.round((100 * done) / due)) : null;
+  },
+
+  /** A pause runs from its first day up to, not including, the day it ended. */
+  isPaused(habit, date) {
+    return (habit.pauses ?? []).some((p) => p.from <= date && (!p.to || p.to > date));
+  },
+
+  /** Habits counted in minutes can use the timer. */
+  isTimed(habit) {
+    return habit.target != null && /^min(ute)?s?$/i.test(habit.unit ?? '');
   },
 
   /** How much one press of plus or minus changes a count. */
